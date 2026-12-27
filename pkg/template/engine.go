@@ -1,11 +1,13 @@
 package template
 
 import (
+	"errors"
 	"fmt"
 	"github.com/csmith/contempt/pkg/materials"
 	"io"
 	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -99,7 +101,7 @@ func (e *Engine) DryRun(path string) (map[string][][]any, error) {
 
 	// Reset the BOM and execute the template
 	e.bom = make(materials.BOM)
-	err := tpl.ExecuteTemplate(io.Discard, filepath.Base(path), nil)
+	err := executeTemplate(tpl, io.Discard, path)
 	if err != nil {
 		e.logger.Error("failed to execute template", "path", path, "err", err, "dry-run", true)
 		return nil, err
@@ -139,13 +141,41 @@ func (e *Engine) Execute(out io.Writer, path string) (materials.BOM, error) {
 
 	// Reset the BOM and execute the template
 	e.bom = make(materials.BOM)
-	err := tpl.ExecuteTemplate(out, filepath.Base(path), nil)
+	err := executeTemplate(tpl, out, path)
 	if err != nil {
 		e.logger.Error("failed to execute template", "path", path, "err", err)
 		return nil, err
 	}
 
 	return e.bom, err
+}
+
+// Use the same project-local fields for dependency discovery and rendering.
+func executeTemplate(tpl *template.Template, out io.Writer, path string) error {
+	name := filepath.Base(path)
+	overrides := filepath.Join(filepath.Dir(path), "OVERRIDE")
+	data, err := os.ReadFile(overrides)
+	if errors.Is(err, fs.ErrNotExist) {
+		return tpl.ExecuteTemplate(out, name, nil)
+	}
+	if err != nil {
+		return err
+	}
+
+	fields := make(map[string]string)
+	for i, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		key = strings.TrimSpace(key)
+		if !ok || key == "" {
+			return fmt.Errorf("%s:%d: expected key=value", overrides, i+1)
+		}
+		fields[key] = strings.TrimSpace(value)
+	}
+	return tpl.ExecuteTemplate(out, name, fields)
 }
 
 func (e *Engine) writeMaterial(material, version string) {

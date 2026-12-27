@@ -117,6 +117,30 @@ When run without `-project`, projects are processed in dependency order: an imag
 that builds `FROM` another image in the same repository is always generated (and
 therefore built) after its dependencies.
 
+## Project overrides
+
+To pin a version for one project, put an `OVERRIDE` file next to its template.
+For example, these settings in `input/image1/OVERRIDE` select the base image
+and pin the curl release tag.
+
+```text
+Base=alpine
+CurlTag=curl-8_13_0
+```
+
+Use the fields in `input/image1/Dockerfile.gotpl` with `or` to provide defaults
+when a field is empty or the file is absent.
+
+```gotemplate
+FROM {{image (or .Base "base")}}
+ARG CURL_TAG={{or .CurlTag (github_tag "curl/curl" "prefix=curl-" "clean")}}
+```
+
+Contempt uses the same fields when discovering dependencies and generating
+the file. Each line sets a string field. Spaces around keys and values,
+blank lines and lines starting with `#` are ignored. Only the first `=`
+separates the key and value. If a key appears more than once, the last value wins.
+
 ## Template functions
 
 Contempt uses Go's built-in [text/template](https://golang.org/pkg/text/template/) package,
