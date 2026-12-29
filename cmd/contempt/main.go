@@ -42,6 +42,11 @@ var (
 		true,
 		"Whether to output GitHub Actions workflow commands to format logs",
 	)
+	markdownSummary = flag.Bool(
+		"markdown-summary",
+		false,
+		"Write a Markdown summary of material changes to GITHUB_STEP_SUMMARY or stdout",
+	)
 	registry     = flag.String("registry", "reg.c5h.io", "Registry to use for pushes and pulls")
 	alpineMirror = flag.String(
 		"alpine-mirror",
@@ -92,6 +97,7 @@ func main() {
 	checkExternalDependencies(ctx)
 
 	filtered := strings.Split(*filter, ",")
+	var summary changeSummary
 
 	for i := range projects {
 		if *filter != "" && !slices.Contains(filtered, projects[i].Name) {
@@ -101,14 +107,23 @@ func main() {
 		if *workflowCommands {
 			fmt.Printf("::group::%s\n", projects[i].Name)
 		}
-		processProject(ctx, projects[i])
+		changes := processProject(ctx, projects[i])
 		if *workflowCommands {
 			fmt.Printf("::endgroup::\n")
+		}
+		if *markdownSummary {
+			summary.add(projects[i].Name, changes)
+		}
+	}
+
+	if *markdownSummary {
+		if err := summary.write(os.Getenv("GITHUB_STEP_SUMMARY"), os.Stdout); err != nil {
+			log.Fatalf("Failed to write Markdown summary: %v", err)
 		}
 	}
 }
 
-func processProject(ctx context.Context, project contempt.Project) {
+func processProject(ctx context.Context, project contempt.Project) []materials.Change {
 	log.Printf("Checking project %s", project.Name)
 	outputForProject := *outputName
 	if project.Template == "Containerfile.gotpl" {
@@ -128,13 +143,14 @@ func processProject(ctx context.Context, project contempt.Project) {
 	if *commit {
 		if err := doCommit(ctx, project.Name, outputForProject, changes); err != nil {
 			log.Printf("Failed to commit %s: %v", project.Name, err)
-			return
+			return changes
 		}
 	}
 
 	if (*commit && *build) || *forceBuild {
 		buildAndPush(ctx, project.Name)
 	}
+	return changes
 }
 
 func buildAndPush(ctx context.Context, project string) {
