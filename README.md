@@ -70,6 +70,18 @@ You can also limit contempt to a single project:
 contempt -project=image1 . .
 ```
 
+Use `-markdown-summary` to list material changes by project, with the previous
+and current versions. This works with or without `-commit`.
+
+```shell
+contempt -markdown-summary . .
+```
+
+In GitHub Actions, Contempt appends the table to the current step's summary
+when `GITHUB_STEP_SUMMARY` is set. Otherwise it prints the summary to stdout.
+Projects without material changes are omitted. If nothing changed, the summary
+says so. The option is off by default.
+
 Other miscellaneous options are available:
 
 ```
@@ -88,6 +100,8 @@ Usage of contempt:
     [GIT_TAG_USER] Username to use when querying git tags
   -includes string
     [INCLUDES] Folder of template files to include (default "_includes")
+  -markdown-summary
+    [MARKDOWN_SUMMARY] Write a Markdown summary of material changes to GITHUB_STEP_SUMMARY or stdout
   -output string
     [OUTPUT] The name of the output files (default "Dockerfile")
   -project string
